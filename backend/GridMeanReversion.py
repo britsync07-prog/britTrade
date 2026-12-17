@@ -1,10 +1,15 @@
+# Freqtrade strategy: grid/mean-reversion with DCA on 5m candles.
+# Enters when price is below the lower Bollinger band with a low RSI,
+# and scales in on fixed drawdown levels to lower the average entry price.
 import talib.abstract as ta
 from pandas import DataFrame
 from freqtrade.strategy import IStrategy, IntParameter, DecimalParameter
 import numpy as np
 
+# Mean-reversion strategy that buys oversold dips and averages down with DCA.
 class GridMeanReversion(IStrategy):
     INTERFACE_VERSION = 3
+    # Candles are 5m; spot-like long-only behaviour (no shorting).
     timeframe = '5m'
     can_short: bool = False
     
@@ -20,6 +25,7 @@ class GridMeanReversion(IStrategy):
     exit_profit_only = True
     use_exit_signal = True
 
+    # Populate Bollinger Bands and RSI; these indicators drive both entry and exit.
     def populate_indicators(self, dataframe: DataFrame, metadata: dict) -> DataFrame:
         # Bollinger Bands
         bollinger = ta.BBANDS(dataframe, timeperiod=20, nbdevup=2.0, nbdevdn=2.0)
@@ -31,6 +37,7 @@ class GridMeanReversion(IStrategy):
         
         return dataframe
 
+    # Entry: price below the lower band, RSI oversold, and a live (non-zero) candle volume.
     def populate_entry_trend(self, dataframe: DataFrame, metadata: dict) -> DataFrame:
         dataframe.loc[
             (
@@ -41,6 +48,7 @@ class GridMeanReversion(IStrategy):
             'enter_long'] = 1
         return dataframe
 
+    # Exit: price recovered to the middle band (profit-only is enforced by the config above).
     def populate_exit_trend(self, dataframe: DataFrame, metadata: dict) -> DataFrame:
         # We sell when price recovers to the middle band, 
         # BUT only if we are in profit (checked by exit_profit_only)
@@ -51,6 +59,8 @@ class GridMeanReversion(IStrategy):
             'exit_long'] = 1
         return dataframe
 
+    # DCA hook: returns extra stake to add at each drawdown level, or None to do nothing.
+    # Called by freqtrade while a trade is open.
     def adjust_trade_position(self, trade, current_time, current_rate, current_profit, min_stake, max_stake, current_entry_rate, current_exit_rate, current_entry_profit, trade_count_fi, **kwargs):
         """
         Structured DCA: Buy at progressive 5% drop levels (-5%, -10%, -15%, etc.) to pull average price down.
@@ -61,6 +71,7 @@ class GridMeanReversion(IStrategy):
         # Level 1 DCA triggers at -5% (-0.05 * 1), Level 2 DCA at -10% (-0.05 * 2), etc.
         target_dca_profit = -0.05 * count_of_entries
 
+        # Not deep enough in loss for the next DCA level: do nothing.
         if current_profit > target_dca_profit:
             return None
 

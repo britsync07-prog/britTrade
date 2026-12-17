@@ -1,3 +1,7 @@
+# Freqtrade high-frequency scalping strategy on 5m candles, long and short.
+# Uses RSI thresholds for entries/exits with a tight profit target and hard stop.
+# Note: populate_short_trend / populate_exit_short_trend are not the
+# freqtrade hook names (see report at the end).
 import talib.abstract as ta
 from pandas import DataFrame
 from freqtrade.strategy import IStrategy
@@ -20,11 +24,13 @@ class UltimateFuturesScalper(IStrategy):
     process_only_new_candles = True
     startup_candle_count = 100
 
+    # Prepare RSI and EMA20; EMA20 is computed but never used by the signals below.
     def populate_indicators(self, dataframe: DataFrame, metadata: dict) -> DataFrame:
         dataframe['rsi'] = ta.RSI(dataframe, timeperiod=14)
         dataframe['ema20'] = ta.EMA(dataframe, timeperiod=20)
         return dataframe
 
+    # Long entry signal: oversold RSI with live volume.
     def populate_entry_trend(self, dataframe: DataFrame, metadata: dict) -> DataFrame:
         # LONG: RSI is low, buy the quick dip
         dataframe.loc[
@@ -33,11 +39,14 @@ class UltimateFuturesScalper(IStrategy):
             'enter_long'] = 1
         return dataframe
 
+    # Long exit signal: RSI back above neutral.
     def populate_exit_trend(self, dataframe: DataFrame, metadata: dict) -> DataFrame:
         # Exit Long: RSI recovery
         dataframe.loc[(dataframe['rsi'] > 50), 'exit_long'] = 1
         return dataframe
 
+    # Short entry signal: overbought RSI with live volume.
+    # Named populate_short_trend, which freqtrade does not call (should be populate_entry_trend with enter_short).
     def populate_short_trend(self, dataframe: DataFrame, metadata: dict) -> DataFrame:
         # SHORT: RSI is high, bet on the quick drop
         dataframe.loc[
@@ -46,6 +55,8 @@ class UltimateFuturesScalper(IStrategy):
             'enter_short'] = 1
         return dataframe
 
+    # Short exit signal: RSI falls back below neutral.
+    # Also not a freqtrade hook name (normally exit_short is set in populate_exit_trend).
     def populate_exit_short_trend(self, dataframe: DataFrame, metadata: dict) -> DataFrame:
         # Exit Short: RSI drop
         dataframe.loc[(dataframe['rsi'] < 50), 'exit_short'] = 1
