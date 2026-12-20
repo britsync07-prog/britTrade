@@ -1,8 +1,13 @@
+# Generator script: writes a scaffold of the fingerprint-auth-server and
+# instantauth-sdk projects (Java/Kotlin sources and configs) to disk.
+# The file contents are stored as multi-line strings in the `files` dict below.
 import os
 import json
 
+# Root directory on the original author's machine where the scaffold is written.
 base_dir = r"e:\tools\finger print sighup"
 
+# Map of relative output path -> file content.
 files = {
     "fingerprint-auth-server/pom.xml": """<?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -505,6 +510,7 @@ No forms. No password.
 """
 }
 
+# Write every entry of `files` to disk, creating parent directories as needed.
 for path, content in files.items():
     full_path = os.path.join(base_dir, path)
     os.makedirs(os.path.dirname(full_path), exist_ok=True)
